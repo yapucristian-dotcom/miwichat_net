@@ -12,9 +12,9 @@
     "type": "solution",
     "platform": ".NET"
   },
-  "sourceName": "MiProyecto",
+  "sourceName": "MiwiChat",
   "preferNameDirectory": true,
-  "defaultName": "MiProyecto",
+  "defaultName": "MiwiChat",
   "symbols": {
     "skipRestore": {
       "type": "parameter",
@@ -52,7 +52,7 @@
     }
   ],
   "primaryOutputs": [
-    { "path": "MiProyecto.sln" }
+    { "path": "MiwiChat.sln" }
   ],
   "postActions": [
     {

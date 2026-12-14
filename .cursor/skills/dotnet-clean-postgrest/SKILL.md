@@ -35,11 +35,11 @@ Transacciones de negocio = **una Function orquestadora**. No transacciones repar
 
 ## Placeholder de plantilla
 
-Usar `MiProyecto` como `sourceName` para `dotnet new`:
+Usar `MiwiChat` como `sourceName` para `dotnet new`:
 
-- Namespaces: `MiProyecto.Domain`, `MiProyecto.Application`, `MiProyecto.Infrastructure`, `MiProyecto.API`
-- Solution: `MiProyecto.sln`
-- Tests: `MiProyecto.UnitTests`, `MiProyecto.IntegrationTests`
+- Namespaces: `MiwiChat.Domain`, `MiwiChat.Application`, `MiwiChat.Infrastructure`, `MiwiChat.API`
+- Solution: `MiwiChat.sln`
+- Tests: `MiwiChat.UnitTests`, `MiwiChat.IntegrationTests`
 
 No hardcodear nombres de sistemas reales (Rentas, Inventario) fuera del módulo de ejemplo `Usuarios`.
 

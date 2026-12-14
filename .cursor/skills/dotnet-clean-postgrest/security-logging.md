@@ -14,7 +14,7 @@ No implementar un sistema de usuarios/seguridad completo en la plantilla. JWT co
 {
   "Database": {
     "Provider": "PostgREST",
-    "ConnectionString": "Server=localhost;Database=MiProyecto;User Id=sa;Password=Your_password123;TrustServerCertificate=True;Encrypt=False",
+    "ConnectionString": "Server=localhost;Database=MiwiChat;User Id=sa;Password=Your_password123;TrustServerCertificate=True;Encrypt=False",
     "CommandTimeoutSeconds": 30
   },
   "PostgREST": { "BaseUrl": "http://localhost:3000", "TimeoutSeconds": 30 },

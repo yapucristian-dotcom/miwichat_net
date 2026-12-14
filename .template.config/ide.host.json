@@ -7,6 +7,6 @@
     "text": "API corporativa Clean Architecture con PostgreSQL Functions y PostgREST."
   },
   "order": 0,
-  "defaultName": "MiProyecto",
+  "defaultName": "MiwiChat",
   "supportsDocker": true
 }

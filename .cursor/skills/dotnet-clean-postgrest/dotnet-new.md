@@ -17,7 +17,7 @@ Hacerlo **al final**, cuando la solución compile y el módulo Usuarios esté co
   "name": "MiEmpresa Clean Architecture PostgREST",
   "identity": "MiEmpresa.DotNet.CleanArchitecture",
   "shortName": "cleanarch",
-  "sourceName": "MiProyecto",
+  "sourceName": "MiwiChat",
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "solution" },
   "symbols": {
@@ -36,7 +36,7 @@ Hacerlo **al final**, cuando la solución compile y el módulo Usuarios esté co
 }
 ```
 
-`sourceName: MiProyecto` reemplaza namespaces, folders y `.csproj`.
+`sourceName: MiwiChat` reemplaza namespaces, folders y `.csproj`.
 
 Parámetros extra (`--database`, `--auth`) solo si hay `#if` o fuentes alternativas reales. No agregar flags vacíos.
 

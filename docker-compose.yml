@@ -1,48 +1,39 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgis/postgis:16-3.4
     environment:
-      POSTGRES_DB: miproyecto
+      POSTGRES_DB: miwichat
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_dev_only}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./database:/docker-init:ro
-      - ./database/docker/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d miproyecto"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d miwichat"]
       interval: 5s
       timeout: 5s
       retries: 12
 
-  postgrest:
-    image: postgrest/postgrest:v12.2.12
-    environment:
-      PGRST_DB_URI: postgres://authenticator:${PGRST_DB_PASSWORD:-changeme_dev_only}@postgres:5432/miproyecto
-      PGRST_DB_SCHEMAS: api
-      PGRST_DB_ANON_ROLE: api_user
-      PGRST_DB_EXTRA_SEARCH_PATH: public
-      PGRST_OPENAPI_MODE: disabled
-      PGRST_SERVER_PORT: 3000
+  redis:
+    image: redis:7-alpine
     ports:
-      - "3000:3000"
-    depends_on:
-      postgres:
-        condition: service_healthy
+      - "6379:6379"
 
   api:
     build:
       context: .
-      dockerfile: src/MiProyecto.API/Dockerfile
+      dockerfile: src/MiwiChat.API/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      Database__Provider: PostgREST
-      PostgREST__BaseUrl: http://postgrest:3000
-      PostgREST__TimeoutSeconds: "30"
-      Jwt__Issuer: MiProyecto
-      Jwt__Audience: MiProyecto.API
+      Database__Provider: Postgres
+      Database__ConnectionString: Host=postgres;Port=5432;Database=miwichat;Username=postgres;Password=${POSTGRES_PASSWORD:-changeme_dev_only}
+      Database__ApplySchema: "true"
+      Redis__ConnectionString: redis:6379,abortConnect=false
+      Jwt__Issuer: MiwiChat
+      Jwt__Audience: MiwiChat.API
       Jwt__RequireHttpsMetadata: "false"
       Jwt__SigningKey: ${JWT_SIGNING_KEY:-DEV_ONLY_DO_NOT_USE_IN_PRODUCTION_CHANGE_ME}
       Cors__AllowedOrigins__0: ${CORS_ORIGIN:-http://localhost:5173}
@@ -52,7 +43,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      postgrest:
+      redis:
         condition: service_started
 
 volumes:

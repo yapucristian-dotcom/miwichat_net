@@ -3,12 +3,12 @@
 ## Proyectos y referencias
 
 ```text
-MiProyecto.API            → Application, Infrastructure
-MiProyecto.Infrastructure → Application
-MiProyecto.Application    → Domain
-MiProyecto.Domain         → (ninguna)
-MiProyecto.UnitTests      → Application, Domain
-MiProyecto.IntegrationTests → API
+MiwiChat.API            → Application, Infrastructure
+MiwiChat.Infrastructure → Application
+MiwiChat.Application    → Domain
+MiwiChat.Domain         → (ninguna)
+MiwiChat.UnitTests      → Application, Domain
+MiwiChat.IntegrationTests → API
 ```
 
 No crear proyecto Shared salvo un segundo host (worker/jobs).
@@ -17,24 +17,24 @@ No crear proyecto Shared salvo un segundo host (worker/jobs).
 
 ```text
 src/
-  MiProyecto.Domain/
+  MiwiChat.Domain/
     Entities/
     ValueObjects/
     Enums/
     Exceptions/
-  MiProyecto.Application/
+  MiwiChat.Application/
     Common/                 # ApiResponse, Result, ErrorCodes, Pagination
     Abstractions/           # IUsuarioRepository y demás puertos
     Features/{Modulo}/{Accion}/
     DependencyInjection.cs
-  MiProyecto.Infrastructure/
+  MiwiChat.Infrastructure/
     Database/               # DatabaseOptions, proveedor PostgREST | SqlServer
     PostgREST/              # IPostgrestClient, PostgrestClient, PostgrestOptions
     SqlServer/              # SqlConnectionFactory, traducción de errores SQL
     Persistence/            # UsuarioRepository (PostgREST) y SqlUsuarioRepository
     Authentication/         # solo infra técnica si hace falta
     DependencyInjection.cs
-  MiProyecto.API/
+  MiwiChat.API/
     Controllers/
     Middleware/
     Extensions/
@@ -42,8 +42,8 @@ src/
     appsettings.json
     appsettings.Development.json
 tests/
-  MiProyecto.UnitTests/
-  MiProyecto.IntegrationTests/
+  MiwiChat.UnitTests/
+  MiwiChat.IntegrationTests/
 database/
   schemas/
   tables/
