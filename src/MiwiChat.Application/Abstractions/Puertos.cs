@@ -127,6 +127,10 @@ public interface IJuegoRepositorio
     Task<SalaJuegoDto> SalirAsync(string juego, long usuarioId, long salaId, CancellationToken cancellationToken);
     Task<SalaJuegoDto> ConfigurarAsync(string juego, long usuarioId, long salaId, string? modo, long? idiomaId, long? paisId, int? rondas, CancellationToken cancellationToken);
     Task<SalaJuegoDto> EquipoAsync(string juego, long usuarioId, long salaId, int equipo, CancellationToken cancellationToken);
+    Task<SalaJuegoDto> ElegirMobileAsync(long usuarioId, long salaId, string mobile, CancellationToken cancellationToken);
+    Task<SalaJuegoDto> ListoAsync(long usuarioId, long salaId, bool listo, CancellationToken cancellationToken);
+    Task<SalaJuegoDto> ConfigurarEscenarioAsync(long usuarioId, long salaId, string? mapa, int? segundos, bool? ssSiempre, string? modo, CancellationToken cancellationToken);
+    Task GuardarResultadosCrazycatAsync(long salaId, IReadOnlyList<MarcaCrazycat> marcas, CancellationToken cancellationToken);
     Task<SalaJuegoDto> IniciarAsync(string juego, long usuarioId, long salaId, CancellationToken cancellationToken);
     Task<SalaJuegoDto> TerminarAsync(string juego, long usuarioId, long salaId, CancellationToken cancellationToken);
     Task<IReadOnlyList<long>> IdsEnJuegoAsync(string juego, CancellationToken cancellationToken);

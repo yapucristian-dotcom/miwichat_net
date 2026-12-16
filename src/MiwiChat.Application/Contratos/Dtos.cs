@@ -234,6 +234,8 @@ public sealed class ReporteDto
     public UsuarioDto? Reportado { get; set; }
 }
 
+public readonly record struct MarcaCrazycat(int Slot, int Dano, int Disparos, int Aciertos, int Oro, int Xp);
+
 public sealed class ParticipanteJuegoDto
 {
     public long UsuarioId { get; set; }
@@ -242,8 +244,15 @@ public sealed class ParticipanteJuegoDto
     public bool EsAnfitrion { get; set; }
     public int? Equipo { get; set; }
     public int? Slot { get; set; }
+    public string? Mobile { get; set; }
+    public bool Listo { get; set; }
     public int Partidas { get; set; }
     public string Insignia { get; set; } = "novato";
+    public int Dano { get; set; }
+    public int Disparos { get; set; }
+    public int Aciertos { get; set; }
+    public int Oro { get; set; }
+    public int Xp { get; set; }
 }
 
 public sealed class SalaJuegoDto
@@ -254,6 +263,10 @@ public sealed class SalaJuegoDto
     public string? Modo { get; set; }
     public int? Rondas { get; set; }
     public int? Semilla { get; set; }
+    public string? Mapa { get; set; }
+    public int? SegundosTurno { get; set; }
+    public int VersionReglas { get; set; } = 1;
+    public bool SsSiempre { get; set; }
     public long AnfitrionId { get; set; }
     public bool SoyAnfitrion { get; set; }
     public bool EstoyDentro { get; set; }

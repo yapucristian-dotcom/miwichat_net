@@ -179,17 +179,19 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
                 "relampago" => "SELECT id, nombre, estado, modo, anfitrion_id, NULL::int AS rondas, NULL::int AS semilla FROM salas_relampago WHERE id = @salaId",
                 "dibujo" => "SELECT id, nombre, estado, NULL AS modo, anfitrion_id, rondas, NULL::int AS semilla FROM salas_dibujo WHERE id = @salaId",
                 "verdad" => "SELECT id, nombre, estado, NULL AS modo, anfitrion_id, rondas, NULL::int AS semilla FROM salas_verdad WHERE id = @salaId",
-                _ => "SELECT id, nombre, estado, NULL AS modo, anfitrion_id, NULL::int AS rondas, semilla FROM salas_crazycat WHERE id = @salaId"
+                _ => "SELECT id, nombre, estado, modo, anfitrion_id, NULL::int AS rondas, semilla, mapa, segundos_turno, version_reglas, ss_siempre FROM salas_crazycat WHERE id = @salaId"
             },
             new { salaId }) ?? throw new NotFoundException("La sala no existe.");
         var participantes = (await cn.QueryAsync<ParticipanteJuegoDto>(
             juego == "crazycat"
                 ? """
-                  SELECT p.usuario_id, u.nombre_usuario, perfil.foto_perfil_url, (p.usuario_id = s.anfitrion_id) AS es_anfitrion, p.equipo, p.slot
+                  SELECT p.usuario_id, u.nombre_usuario, perfil.foto_perfil_url, (p.usuario_id = s.anfitrion_id) AS es_anfitrion, p.equipo, p.slot, p.mobile, p.listo,
+                         COALESCE(r.dano, 0) AS dano, COALESCE(r.disparos, 0) AS disparos, COALESCE(r.aciertos, 0) AS aciertos, COALESCE(r.oro, 0) AS oro, COALESCE(r.xp, 0) AS xp
                   FROM participantes_crazycat p
                   JOIN salas_crazycat s ON s.id = p.sala_id
                   JOIN usuarios u ON u.id = p.usuario_id
                   LEFT JOIN perfiles_usuario perfil ON perfil.usuario_id = u.id
+                  LEFT JOIN resultados_crazycat r ON r.sala_id = p.sala_id AND r.usuario_id = p.usuario_id AND r.partida = s.partida
                   WHERE p.sala_id = @salaId ORDER BY p.slot
                   """
                 : $"""
@@ -227,7 +229,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         }
 
         sala.Jugadores = participantes.Length;
-        sala.Cupos = 8;
+        sala.Cupos = juego == "crazycat" ? CuposPorEquipo(sala.Modo) * 2 : 8;
         sala.SoyAnfitrion = sala.AnfitrionId == usuarioId;
         sala.EstoyDentro = participantes.Any(p => p.UsuarioId == usuarioId);
         return sala;
@@ -242,12 +244,18 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         await using var cn = await _db.OpenAsync(cancellationToken);
         if (juego == "crazycat" && !sala.EstoyDentro)
         {
+            var cupos = CuposPorEquipo(sala.Modo);
             var azules = sala.Participantes.Count(p => (p.Equipo ?? 0) == 0);
             var rosas = sala.Participantes.Count(p => (p.Equipo ?? 0) == 1);
             var equipo = azules <= rosas ? 0 : 1;
             var ocupados = sala.Participantes.Select(p => p.Slot ?? -1).ToHashSet();
-            var slot = SlotLibre(ocupados, equipo);
-            if (slot < 0) throw new ValidationException("equipo", "Ese equipo ya tiene 4 jugadores.");
+            var slot = SlotLibre(ocupados, equipo, cupos);
+            if (slot < 0)
+            {
+                equipo = equipo == 0 ? 1 : 0;
+                slot = SlotLibre(ocupados, equipo, cupos);
+            }
+            if (slot < 0) throw new ValidationException("equipo", "La sala no tiene cupos libres.");
             await cn.ExecuteAsync(
                 """
                 INSERT INTO participantes_crazycat (sala_id, usuario_id, equipo, slot)
@@ -297,6 +305,10 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
                     new { salaId }, tx);
                 if (enJuego)
                 {
+                    // Si el anfitrión se va durante la partida, no hay quien
+                    // simule. La sala vuelve a espera y el siguiente jugador
+                    // queda como anfitrión. El snapshot de Redis se descarta
+                    // al salir de en_juego.
                     await cn.ExecuteAsync(
                         $"UPDATE {Tabla(juego)} SET anfitrion_id = @nuevo, estado = 'esperando', terminado_at = NULL, actualizado_at = NOW() WHERE id = @salaId",
                         new { salaId, nuevo }, tx);
@@ -336,8 +348,8 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         var sala = await ObtenerAsync(juego, usuarioId, salaId, cancellationToken);
         if (sala.Estado != "esperando") throw new AppException("La partida ya empezó.", ErrorCodes.Conflict);
         var ocupados = sala.Participantes.Where(p => p.UsuarioId != usuarioId).Select(p => p.Slot ?? -1).ToHashSet();
-        var slot = SlotLibre(ocupados, equipo);
-        if (slot < 0) throw new ValidationException("equipo", "Ese equipo ya tiene 4 jugadores.");
+        var slot = SlotLibre(ocupados, equipo, CuposPorEquipo(sala.Modo));
+        if (slot < 0) throw new ValidationException("equipo", "Ese equipo no tiene cupo libre.");
         await using var cn = await _db.OpenAsync(cancellationToken);
         await cn.ExecuteAsync(
             "UPDATE participantes_crazycat SET equipo = @equipo, slot = @slot, actualizado_at = NOW() WHERE sala_id = @salaId AND usuario_id = @usuarioId",
@@ -345,11 +357,172 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         return await ObtenerAsync(juego, usuarioId, salaId, cancellationToken);
     }
 
+    public async Task<SalaJuegoDto> ElegirMobileAsync(long usuarioId, long salaId, string mobile, CancellationToken cancellationToken)
+    {
+        var permitidos = new HashSet<string> { "ovillotanque", "pezcohete", "cajapulta", "michilaser" };
+        if (!permitidos.Contains(mobile))
+        {
+            throw new ValidationException("mobile", "Ese mobile no existe.");
+        }
+
+        var sala = await ObtenerAsync("crazycat", usuarioId, salaId, cancellationToken);
+        if (sala.Estado != "esperando" || !sala.EstoyDentro)
+        {
+            throw new AppException("Ahora no puedes cambiar de mobile.", ErrorCodes.Conflict);
+        }
+
+        await using var cn = await _db.OpenAsync(cancellationToken);
+        await cn.ExecuteAsync(
+            "UPDATE participantes_crazycat SET mobile = @mobile, listo = false WHERE sala_id = @salaId AND usuario_id = @usuarioId",
+            new { mobile, salaId, usuarioId });
+        return await ObtenerAsync("crazycat", usuarioId, salaId, cancellationToken);
+    }
+
+    public async Task<SalaJuegoDto> ListoAsync(long usuarioId, long salaId, bool listo, CancellationToken cancellationToken)
+    {
+        var sala = await ObtenerAsync("crazycat", usuarioId, salaId, cancellationToken);
+        if (sala.Estado != "esperando" || !sala.EstoyDentro)
+        {
+            throw new AppException("La sala ya no espera jugadores.", ErrorCodes.Conflict);
+        }
+
+        await using var cn = await _db.OpenAsync(cancellationToken);
+        await cn.ExecuteAsync(
+            "UPDATE participantes_crazycat SET listo = @listo WHERE sala_id = @salaId AND usuario_id = @usuarioId",
+            new { listo, salaId, usuarioId });
+        return await ObtenerAsync("crazycat", usuarioId, salaId, cancellationToken);
+    }
+
+    public async Task<SalaJuegoDto> ConfigurarEscenarioAsync(long usuarioId, long salaId, string? mapa, int? segundos, bool? ssSiempre, string? modo, CancellationToken cancellationToken)
+    {
+        if (mapa != null && mapa is not ("bahia_bigote" or "tejados_lima"))
+        {
+            throw new ValidationException("mapa", "Ese mapa no existe.");
+        }
+
+        if (segundos != null && (segundos < 8 || segundos > 90))
+        {
+            throw new ValidationException("segundos_turno", "El turno dura entre 8 y 90 segundos.");
+        }
+
+        if (modo != null && modo is not ("1v1" or "2v2" or "3v3" or "4v4"))
+        {
+            throw new ValidationException("modo", "El modo tiene que ser 1v1, 2v2, 3v3 o 4v4.");
+        }
+
+        var sala = await ObtenerAsync("crazycat", usuarioId, salaId, cancellationToken);
+        if (sala.AnfitrionId != usuarioId || sala.Estado != "esperando")
+        {
+            throw new AppException("Solo el anfitrión cambia el mapa antes de empezar.", ErrorCodes.Conflict);
+        }
+
+        if (mapa == null && segundos == null && ssSiempre == null && modo == null)
+        {
+            return sala;
+        }
+
+        await using var cn = await _db.OpenAsync(cancellationToken);
+        await cn.ExecuteAsync(
+            """
+            UPDATE salas_crazycat SET
+                mapa = COALESCE(@mapa, mapa),
+                segundos_turno = COALESCE(@segundos, segundos_turno),
+                ss_siempre = COALESCE(@ssSiempre, ss_siempre),
+                modo = COALESCE(@modo, modo),
+                actualizado_at = NOW()
+            WHERE id = @salaId
+            """,
+            new { mapa, segundos, ssSiempre, modo, salaId });
+
+        return await ObtenerAsync("crazycat", usuarioId, salaId, cancellationToken);
+    }
+
+    public async Task GuardarResultadosCrazycatAsync(long salaId, IReadOnlyList<MarcaCrazycat> marcas, CancellationToken cancellationToken)
+    {
+        if (marcas.Count == 0)
+        {
+            return;
+        }
+
+        await using var cn = await _db.OpenAsync(cancellationToken);
+        await using var tx = await cn.BeginTransactionAsync(cancellationToken);
+        var partida = await cn.ExecuteScalarAsync<int>(
+            "SELECT partida FROM salas_crazycat WHERE id = @salaId",
+            new { salaId }, tx);
+        foreach (var marca in marcas)
+        {
+            var usuarioId = await cn.ExecuteScalarAsync<long?>(
+                "SELECT usuario_id FROM participantes_crazycat WHERE sala_id = @salaId AND slot = @slot",
+                new { salaId, slot = marca.Slot }, tx);
+            if (usuarioId is null)
+            {
+                continue;
+            }
+
+            var insertado = await cn.QuerySingleOrDefaultAsync<long?>(
+                """
+                INSERT INTO resultados_crazycat (sala_id, partida, usuario_id, dano, disparos, aciertos, oro, xp)
+                VALUES (@salaId, @partida, @usuarioId, @dano, @disparos, @aciertos, @oro, @xp)
+                ON CONFLICT (sala_id, partida, usuario_id) DO NOTHING
+                RETURNING usuario_id
+                """,
+                new
+                {
+                    salaId,
+                    partida,
+                    usuarioId,
+                    dano = marca.Dano,
+                    disparos = marca.Disparos,
+                    aciertos = marca.Aciertos,
+                    oro = marca.Oro,
+                    xp = marca.Xp
+                },
+                tx);
+            if (insertado is null)
+            {
+                continue;
+            }
+
+            await cn.ExecuteAsync(
+                """
+                INSERT INTO recompensas_crazycat (usuario_id, dano_total, disparos_total, aciertos_total, oro, xp)
+                VALUES (@usuarioId, @dano, @disparos, @aciertos, @oro, @xp)
+                ON CONFLICT (usuario_id) DO UPDATE SET
+                    dano_total = recompensas_crazycat.dano_total + EXCLUDED.dano_total,
+                    disparos_total = recompensas_crazycat.disparos_total + EXCLUDED.disparos_total,
+                    aciertos_total = recompensas_crazycat.aciertos_total + EXCLUDED.aciertos_total,
+                    oro = recompensas_crazycat.oro + EXCLUDED.oro,
+                    xp = recompensas_crazycat.xp + EXCLUDED.xp
+                """,
+                new
+                {
+                    usuarioId,
+                    dano = marca.Dano,
+                    disparos = marca.Disparos,
+                    aciertos = marca.Aciertos,
+                    oro = marca.Oro,
+                    xp = marca.Xp
+                },
+                tx);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+    }
+
     public async Task<SalaJuegoDto> IniciarAsync(string juego, long usuarioId, long salaId, CancellationToken cancellationToken)
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
         await AsegurarAnfitrionAsync(cn, juego, usuarioId, salaId);
-        await cn.ExecuteAsync($"UPDATE {Tabla(juego)} SET estado = 'en_juego', iniciado_at = NOW(), actualizado_at = NOW() WHERE id = @salaId", new { salaId });
+        if (juego == "crazycat")
+        {
+            await cn.ExecuteAsync(
+                "UPDATE salas_crazycat SET estado = 'en_juego', semilla = @semilla, partida = partida + 1, iniciado_at = NOW(), actualizado_at = NOW() WHERE id = @salaId",
+                new { salaId, semilla = Random.Shared.Next(1, int.MaxValue) });
+        }
+        else
+        {
+            await cn.ExecuteAsync($"UPDATE {Tabla(juego)} SET estado = 'en_juego', iniciado_at = NOW(), actualizado_at = NOW() WHERE id = @salaId", new { salaId });
+        }
         return await ObtenerAsync(juego, usuarioId, salaId, cancellationToken);
     }
 
@@ -527,10 +700,19 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     };
 
     /// <summary>Equipo azul usa los asientos 0-3 y el rosa los 4-7.</summary>
-    private static int SlotLibre(IReadOnlySet<int> ocupados, int equipo)
+    private static int CuposPorEquipo(string? modo) => modo switch
     {
+        "1v1" => 1,
+        "2v2" => 2,
+        "3v3" => 3,
+        _ => 4
+    };
+
+    private static int SlotLibre(IReadOnlySet<int> ocupados, int equipo, int cupos)
+    {
+        var abiertos = cupos is < 1 or > 4 ? 4 : cupos;
         var inicio = equipo == 0 ? 0 : 4;
-        for (var slot = inicio; slot < inicio + 4; slot++)
+        for (var slot = inicio; slot < inicio + abiertos; slot++)
         {
             if (!ocupados.Contains(slot)) return slot;
         }

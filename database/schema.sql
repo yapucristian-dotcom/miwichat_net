@@ -3318,3 +3318,36 @@ CREATE TABLE IF NOT EXISTS public.turnos_verdad (
 );
 
 CREATE INDEX IF NOT EXISTS idx_turnos_verdad_sala ON public.turnos_verdad (sala_id, id);
+
+ALTER TABLE public.participantes_crazycat ADD COLUMN IF NOT EXISTS mobile text;
+ALTER TABLE public.participantes_crazycat ADD COLUMN IF NOT EXISTS listo boolean NOT NULL DEFAULT false;
+ALTER TABLE public.salas_crazycat ADD COLUMN IF NOT EXISTS mapa text NOT NULL DEFAULT 'bahia_bigote';
+ALTER TABLE public.salas_crazycat ADD COLUMN IF NOT EXISTS segundos_turno integer NOT NULL DEFAULT 50;
+ALTER TABLE public.salas_crazycat ADD COLUMN IF NOT EXISTS version_reglas integer NOT NULL DEFAULT 1;
+ALTER TABLE public.salas_crazycat ADD COLUMN IF NOT EXISTS partida integer NOT NULL DEFAULT 0;
+ALTER TABLE public.salas_crazycat ADD COLUMN IF NOT EXISTS ss_siempre boolean NOT NULL DEFAULT false;
+ALTER TABLE public.salas_crazycat ADD COLUMN IF NOT EXISTS modo text NOT NULL DEFAULT '4v4';
+
+-- Resultado de una partida. La clave incluye el número de partida de la sala,
+-- así un "volver a jugar" no pisa ni duplica el oro y la XP.
+CREATE TABLE IF NOT EXISTS public.resultados_crazycat (
+    sala_id bigint NOT NULL REFERENCES public.salas_crazycat(id) ON DELETE CASCADE,
+    partida integer NOT NULL,
+    usuario_id bigint NOT NULL REFERENCES public.usuarios(id) ON DELETE CASCADE,
+    dano integer NOT NULL DEFAULT 0,
+    disparos integer NOT NULL DEFAULT 0,
+    aciertos integer NOT NULL DEFAULT 0,
+    oro integer NOT NULL DEFAULT 0,
+    xp integer NOT NULL DEFAULT 0,
+    creado_at timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (sala_id, partida, usuario_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.recompensas_crazycat (
+    usuario_id bigint PRIMARY KEY REFERENCES public.usuarios(id) ON DELETE CASCADE,
+    dano_total bigint NOT NULL DEFAULT 0,
+    disparos_total integer NOT NULL DEFAULT 0,
+    aciertos_total integer NOT NULL DEFAULT 0,
+    oro integer NOT NULL DEFAULT 0,
+    xp integer NOT NULL DEFAULT 0
+);

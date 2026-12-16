@@ -255,6 +255,18 @@ public sealed class JuegosApiController : ControllerBase
     public async Task<IActionResult> Configurar(string juego, long id, [FromBody] SalaConfigBody body, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new ConfigurarSalaCommand(Normalizar(juego), UsuarioHttp.Id(HttpContext), id, body.Modo, body.IdiomaId, body.PaisId, body.Rondas), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
 
+    [HttpPost("crazycat/salas/{id:long}/mobile")]
+    public async Task<IActionResult> Mobile(long id, [FromBody] MobileBody body, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new ElegirMobileCrazycatCommand(UsuarioHttp.Id(HttpContext), id, body.Mobile), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
+
+    [HttpPost("crazycat/salas/{id:long}/escenario")]
+    public async Task<IActionResult> Escenario(long id, [FromBody] EscenarioBody body, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new ConfigurarEscenarioCrazycatCommand(UsuarioHttp.Id(HttpContext), id, body.Mapa, body.SegundosTurno, body.SsSiempre, body.Modo), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
+
+    [HttpPost("crazycat/salas/{id:long}/listo")]
+    public async Task<IActionResult> Listo(long id, [FromBody] ListoBody body, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new ListoCrazycatCommand(UsuarioHttp.Id(HttpContext), id, body.Listo), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
+
     [HttpPost("crazycat/salas/{id:long}/equipo")]
     public async Task<IActionResult> Equipo(long id, [FromBody] EquipoBody body, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new EquipoCrazycatCommand(UsuarioHttp.Id(HttpContext), id, body.Equipo), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
@@ -382,6 +394,9 @@ public sealed record SalaJuegoBody(string Nombre, string? Modo, long? IdiomaId, 
 public sealed record InvitarSalaBody(long UsuarioId);
 public sealed record SalaConfigBody(string? Modo, long? IdiomaId, long? PaisId, int? Rondas);
 public sealed record EquipoBody(int Equipo);
+public sealed record MobileBody(string Mobile);
+public sealed record ListoBody(bool Listo);
+public sealed record EscenarioBody(string? Mapa, int? SegundosTurno, bool? SsSiempre, string? Modo);
 public sealed record RespuestaBody(int Opcion, int Ronda);
 public sealed record AdivinarBody(string Texto, int Ronda);
 public sealed record ChatJuegoBody(string? Texto);

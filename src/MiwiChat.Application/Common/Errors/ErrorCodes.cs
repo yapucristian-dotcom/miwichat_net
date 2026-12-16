@@ -11,6 +11,7 @@ public static class ErrorCodes
     public const string Internal = "INTERNAL";
     public const string InfraUnavailable = "INFRA_UNAVAILABLE";
     public const string ArchivoInvalido = "ARCHIVO_INVALIDO";
+    public const string AccionInvalida = "ACCION_INVALIDA";
 
     public static class Usuarios
     {

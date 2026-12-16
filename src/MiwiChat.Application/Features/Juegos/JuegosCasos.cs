@@ -151,6 +151,63 @@ public sealed class EquipoCrazycatHandler : IRequestHandler<EquipoCrazycatComman
     }
 }
 
+public sealed record ElegirMobileCrazycatCommand(long UsuarioId, long SalaId, string Mobile) : IRequest<SalaJuegoDto>;
+public sealed class ElegirMobileCrazycatHandler : IRequestHandler<ElegirMobileCrazycatCommand, SalaJuegoDto>
+{
+    private readonly IJuegoRepositorio _juegos;
+    private readonly IEmisorTiempoReal _tiempo;
+    public ElegirMobileCrazycatHandler(IJuegoRepositorio juegos, IEmisorTiempoReal tiempo)
+    {
+        _juegos = juegos;
+        _tiempo = tiempo;
+    }
+
+    public async Task<SalaJuegoDto> Handle(ElegirMobileCrazycatCommand request, CancellationToken cancellationToken)
+    {
+        var sala = await _juegos.ElegirMobileAsync(request.UsuarioId, request.SalaId, request.Mobile, cancellationToken);
+        await UnirseSalaJuegoHandler.PublicarSalaAsync(_tiempo, "crazycat", sala, cancellationToken);
+        return sala;
+    }
+}
+
+public sealed record ListoCrazycatCommand(long UsuarioId, long SalaId, bool Listo) : IRequest<SalaJuegoDto>;
+public sealed class ListoCrazycatHandler : IRequestHandler<ListoCrazycatCommand, SalaJuegoDto>
+{
+    private readonly IJuegoRepositorio _juegos;
+    private readonly IEmisorTiempoReal _tiempo;
+    public ListoCrazycatHandler(IJuegoRepositorio juegos, IEmisorTiempoReal tiempo)
+    {
+        _juegos = juegos;
+        _tiempo = tiempo;
+    }
+
+    public async Task<SalaJuegoDto> Handle(ListoCrazycatCommand request, CancellationToken cancellationToken)
+    {
+        var sala = await _juegos.ListoAsync(request.UsuarioId, request.SalaId, request.Listo, cancellationToken);
+        await UnirseSalaJuegoHandler.PublicarSalaAsync(_tiempo, "crazycat", sala, cancellationToken);
+        return sala;
+    }
+}
+
+public sealed record ConfigurarEscenarioCrazycatCommand(long UsuarioId, long SalaId, string? Mapa, int? Segundos, bool? SsSiempre, string? Modo) : IRequest<SalaJuegoDto>;
+public sealed class ConfigurarEscenarioCrazycatHandler : IRequestHandler<ConfigurarEscenarioCrazycatCommand, SalaJuegoDto>
+{
+    private readonly IJuegoRepositorio _juegos;
+    private readonly IEmisorTiempoReal _tiempo;
+    public ConfigurarEscenarioCrazycatHandler(IJuegoRepositorio juegos, IEmisorTiempoReal tiempo)
+    {
+        _juegos = juegos;
+        _tiempo = tiempo;
+    }
+
+    public async Task<SalaJuegoDto> Handle(ConfigurarEscenarioCrazycatCommand request, CancellationToken cancellationToken)
+    {
+        var sala = await _juegos.ConfigurarEscenarioAsync(request.UsuarioId, request.SalaId, request.Mapa, request.Segundos, request.SsSiempre, request.Modo, cancellationToken);
+        await UnirseSalaJuegoHandler.PublicarSalaAsync(_tiempo, "crazycat", sala, cancellationToken);
+        return sala;
+    }
+}
+
 public sealed record IniciarPartidaCommand(string Juego, long UsuarioId, long SalaId) : IRequest<SalaJuegoDto>;
 public sealed class IniciarPartidaHandler : IRequestHandler<IniciarPartidaCommand, SalaJuegoDto>
 {
@@ -645,6 +702,11 @@ public sealed class ChatPartidaHandler : IRequestHandler<ChatPartidaCommand, obj
             return await AudioCrazycatAsync(request, cancellationToken);
         }
 
+        if (request.Juego == "crazycat")
+        {
+            return await TextoCrazycatAsync(request, cancellationToken);
+        }
+
         var nodo = await ResponderRelampagoHandler.LeerAsync(_estado, request.Juego, request.SalaId, cancellationToken);
         string? url = null;
         int? duracion = null;
@@ -669,6 +731,37 @@ public sealed class ChatPartidaHandler : IRequestHandler<ChatPartidaCommand, obj
         var evento = request.Juego == "dibujo" ? "dibujo.chat" : "relampago.chat";
         await _tiempo.PublicarAsync($"{request.Juego}:{request.SalaId}", evento, new { mensaje }, cancellationToken);
         return new { chat = mensaje, url, duracion };
+    }
+
+    private async Task<object> TextoCrazycatAsync(ChatPartidaCommand request, CancellationToken cancellationToken)
+    {
+        var sala = await _juegos.ObtenerAsync("crazycat", request.UsuarioId, request.SalaId, cancellationToken);
+        if (!sala.EstoyDentro || sala.Estado is not ("esperando" or "en_juego"))
+        {
+            throw new ValidationException("sala", "No estás en esta sala.");
+        }
+
+        var texto = (request.Texto ?? "").Replace('\n', ' ').Trim();
+        if (texto.Length == 0)
+        {
+            throw new ValidationException("texto", "Escribe un mensaje.");
+        }
+
+        if (texto.Length > 80)
+        {
+            texto = texto[..80];
+        }
+
+        var participante = sala.Participantes.First(p => p.UsuarioId == request.UsuarioId);
+        var mensaje = new
+        {
+            id = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            usuario_id = request.UsuarioId,
+            nombre_usuario = participante.NombreUsuario,
+            texto
+        };
+        await _tiempo.PublicarAsync($"crazycat:{request.SalaId}", "crazycat.chat", new { mensaje }, cancellationToken);
+        return new { chat = mensaje };
     }
 
     private async Task<object> AudioCrazycatAsync(ChatPartidaCommand request, CancellationToken cancellationToken)
@@ -753,6 +846,7 @@ public sealed class AccionCrazycatHandler : IRequestHandler<AccionCrazycatComman
         var tipo = raiz["tipo"] is JsonValue valorTipo && valorTipo.TryGetValue<string>(out var nombre) && !string.IsNullOrWhiteSpace(nombre)
             ? nombre
             : request.Tipo;
+        ValidadorAccionCrazycat.Revisar(tipo, raiz["payload"]);
         var cuerpo = new JsonObject
         {
             ["usuario_id"] = request.UsuarioId,
@@ -846,6 +940,7 @@ public sealed class PublicarEstadoCrazycatHandler : IRequestHandler<PublicarEsta
         if (faseNueva == "gameOver" && fasePrevia != "gameOver")
         {
             await _juegos.SumarPartidasTerminadasAsync("crazycat", request.SalaId, cancellationToken);
+            await _juegos.GuardarResultadosCrazycatAsync(request.SalaId, ResultadosCrazycat.Leer(estadoNodo), cancellationToken);
         }
 
         var estado = estadoNodo?.ToJsonString() ?? "{}";
