@@ -17,6 +17,13 @@ secrets.json
 appsettings.*.local.json
 .env
 
+## Respaldos y medios de usuarios
+database/backup/
+backups/
+*.dump
+src/MiwiChat.API/medios/
+medios/
+
 ## Test / coverage
 [Tt]est[Rr]esult*/
 [Cc]overage*/
