@@ -239,6 +239,10 @@ public sealed class JuegosApiController : ControllerBase
     public async Task<IActionResult> Ver(string juego, long id, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new VerSalaJuegoQuery(Normalizar(juego), UsuarioHttp.Id(HttpContext), id), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
 
+    [HttpPost("{juego}/salas/{id:long}/invitar")]
+    public async Task<IActionResult> Invitar(string juego, long id, [FromBody] InvitarSalaBody body, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(new { notificacion = await _mediator.Send(new InvitarSalaCommand(Normalizar(juego), UsuarioHttp.Id(HttpContext), id, body.UsuarioId), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
+
     [HttpPost("{juego}/salas/{id:long}/unirse")]
     public async Task<IActionResult> Unirse(string juego, long id, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new UnirseSalaJuegoCommand(Normalizar(juego), UsuarioHttp.Id(HttpContext), id), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
@@ -375,6 +379,7 @@ public sealed class JuegosApiController : ControllerBase
 }
 
 public sealed record SalaJuegoBody(string Nombre, string? Modo, long? IdiomaId, long? PaisId, int? Rondas);
+public sealed record InvitarSalaBody(long UsuarioId);
 public sealed record SalaConfigBody(string? Modo, long? IdiomaId, long? PaisId, int? Rondas);
 public sealed record EquipoBody(int Equipo);
 public sealed record RespuestaBody(int Opcion, int Ronda);

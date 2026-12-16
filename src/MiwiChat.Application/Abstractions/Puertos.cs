@@ -69,6 +69,8 @@ public interface ISocialRepositorio
     Task<ListaDto<BloqueoDto>> BloqueosAsync(long usuarioId, CancellationToken cancellationToken);
     Task<BloqueoDto> BloquearAsync(long usuarioId, long otroId, CancellationToken cancellationToken);
     Task DesbloquearAsync(long usuarioId, long otroId, CancellationToken cancellationToken);
+    Task<bool> SonAmigosAsync(long usuarioId, long otroId, CancellationToken cancellationToken);
+    Task<bool> HayBloqueoAsync(long usuarioId, long otroId, CancellationToken cancellationToken);
     Task<ReporteDto> ReportarAsync(long usuarioId, long otroId, string tipo, string? descripcion, long? mensajeId, long? salaId, CancellationToken cancellationToken);
     Task<ListaDto<ReporteDto>> ReportesAsync(string? estado, CancellationToken cancellationToken);
     Task<ReporteDto> ResolverReporteAsync(long revisorId, long reporteId, string estado, string? notas, CancellationToken cancellationToken);

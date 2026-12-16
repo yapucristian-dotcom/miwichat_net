@@ -26,4 +26,13 @@ public sealed class EstadoTests : IClassFixture<ApiFactory>
             Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, response.StatusCode);
         }
     }
+
+    [Fact]
+    public async Task InvitarSinTokenResponde401()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/juegos/crazycat/salas/1/invitar", new { usuario_id = 2 });
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

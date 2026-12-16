@@ -210,6 +210,33 @@ public sealed class SocialRepositorio : ISocialRepositorio
         await cn.ExecuteAsync("DELETE FROM bloqueos WHERE bloqueador_id = @usuarioId AND bloqueado_id = @otroId", new { usuarioId, otroId });
     }
 
+    public async Task<bool> SonAmigosAsync(long usuarioId, long otroId, CancellationToken cancellationToken)
+    {
+        await using var cn = await _db.OpenAsync(cancellationToken);
+        return await cn.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS(
+                SELECT 1 FROM amistades
+                WHERE estado = 'aceptada'
+                  AND ((solicitante_id = @usuarioId AND receptor_id = @otroId)
+                    OR (solicitante_id = @otroId AND receptor_id = @usuarioId)))
+            """,
+            new { usuarioId, otroId });
+    }
+
+    public async Task<bool> HayBloqueoAsync(long usuarioId, long otroId, CancellationToken cancellationToken)
+    {
+        await using var cn = await _db.OpenAsync(cancellationToken);
+        return await cn.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS(
+                SELECT 1 FROM bloqueos
+                WHERE (bloqueador_id = @usuarioId AND bloqueado_id = @otroId)
+                   OR (bloqueador_id = @otroId AND bloqueado_id = @usuarioId))
+            """,
+            new { usuarioId, otroId });
+    }
+
     public async Task<ReporteDto> ReportarAsync(long usuarioId, long otroId, string tipo, string? descripcion, long? mensajeId, long? salaId, CancellationToken cancellationToken)
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
