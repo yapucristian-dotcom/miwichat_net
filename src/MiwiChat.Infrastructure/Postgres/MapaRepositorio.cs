@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Dapper;
 using Microsoft.Extensions.Options;
 using MiwiChat.Application.Abstractions;
+using MiwiChat.Application.Common;
 using MiwiChat.Application.Common.Exceptions;
 using MiwiChat.Application.Contratos;
 using MiwiChat.Infrastructure.Archivos;
@@ -187,6 +188,7 @@ public sealed class NotificacionRepositorio : INotificacionRepositorio
 
     private string? UrlAbsoluta(string? url)
     {
+        url = UrlsMedios.ReescribirLegado(url);
         if (string.IsNullOrWhiteSpace(url) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
             return url;
