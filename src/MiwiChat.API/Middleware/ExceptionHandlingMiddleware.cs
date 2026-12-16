@@ -110,6 +110,7 @@ public sealed class ExceptionHandlingMiddleware
         ErrorCodes.NotFound => StatusCodes.Status404NotFound,
         ErrorCodes.Conflict => StatusCodes.Status409Conflict,
         ErrorCodes.InfraUnavailable => StatusCodes.Status503ServiceUnavailable,
+        ErrorCodes.ArchivoInvalido => StatusCodes.Status422UnprocessableEntity,
         _ => StatusCodes.Status400BadRequest
     };
 }

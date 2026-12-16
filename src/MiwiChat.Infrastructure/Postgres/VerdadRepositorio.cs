@@ -1,6 +1,7 @@
 using System.Data;
 using Dapper;
 using MiwiChat.Application.Abstractions;
+using MiwiChat.Application.Common;
 using MiwiChat.Application.Common.Errors;
 using MiwiChat.Application.Common.Exceptions;
 using MiwiChat.Application.Contratos;
@@ -453,17 +454,21 @@ public sealed class VerdadRepositorio : IVerdadRepositorio
 
     private static void ValidarArchivo(string tipo, ArchivoEntrante archivo)
     {
-        var mime = (archivo.ContentType ?? "").ToLowerInvariant();
-        var nombre = archivo.Nombre.ToLowerInvariant();
-        var tamano = archivo.Contenido.Length;
-        var ok = tipo switch
+        var (uso, tope) = tipo switch
         {
-            "audio" => tamano <= 2 * 1024 * 1024 && (mime.StartsWith("audio/") || nombre.EndsWith(".wav") || nombre.EndsWith(".m4a") || nombre.EndsWith(".mp3")),
-            "foto" => tamano <= 8 * 1024 * 1024 && (mime is "image/jpeg" or "image/png" or "image/webp" || nombre.EndsWith(".jpg") || nombre.EndsWith(".jpeg") || nombre.EndsWith(".png") || nombre.EndsWith(".webp")),
-            "video" => tamano <= 20 * 1024 * 1024 && (mime is "video/mp4" or "video/quicktime" || nombre.EndsWith(".mp4") || nombre.EndsWith(".mov")),
-            _ => false
+            "audio" => (UsoMedio.Audio, 2 * 1024 * 1024),
+            "foto" => (UsoMedio.Imagen, 8 * 1024 * 1024),
+            "video" => (UsoMedio.Video, 20 * 1024 * 1024),
+            _ => throw new ValidationException("archivo", "El archivo no cumple el tipo o el tamaño de este reto.")
         };
-        if (!ok) throw new ValidationException("archivo", "El archivo no cumple el tipo o el tamaño de este reto.");
+        try
+        {
+            ValidadorArchivos.Normalizar(archivo, uso, tope);
+        }
+        catch (AppException)
+        {
+            throw new ValidationException("archivo", "El archivo no cumple el tipo o el tamaño de este reto.");
+        }
     }
 
     private static void ExigirTurno(SalaFila sala, long usuarioId, string fase)

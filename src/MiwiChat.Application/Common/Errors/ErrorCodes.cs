@@ -10,6 +10,7 @@ public static class ErrorCodes
     public const string Forbidden = "FORBIDDEN";
     public const string Internal = "INTERNAL";
     public const string InfraUnavailable = "INFRA_UNAVAILABLE";
+    public const string ArchivoInvalido = "ARCHIVO_INVALIDO";
 
     public static class Usuarios
     {

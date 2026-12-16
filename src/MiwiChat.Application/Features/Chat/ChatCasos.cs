@@ -69,6 +69,7 @@ public sealed class EnviarMensajeHandler : IRequestHandler<EnviarMensajeCommand,
         ArchivoGuardado? guardado = null;
         if (request.Archivo is not null)
         {
+            ValidadorArchivos.Normalizar(request.Archivo, UsoMedio.Chat);
             tipo = TipoDeArchivo(request.Archivo);
             guardado = await _archivos.GuardarAsync($"chat/{request.ConversacionId}", request.Archivo, cancellationToken);
             if (tipo == "audio")

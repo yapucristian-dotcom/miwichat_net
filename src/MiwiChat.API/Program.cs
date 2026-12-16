@@ -155,7 +155,8 @@ try
             app.UseStaticFiles(new StaticFileOptions
             {
                 FileProvider = new PhysicalFileProvider(legado),
-                RequestPath = app.Configuration["Medios:LegadoRuta"] ?? "/storage/medios"
+                RequestPath = app.Configuration["Medios:LegadoRuta"] ?? "/storage/medios",
+                OnPrepareResponse = contexto => contexto.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
             });
         }
     }

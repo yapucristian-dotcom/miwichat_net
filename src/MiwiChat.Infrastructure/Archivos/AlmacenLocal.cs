@@ -16,7 +16,13 @@ public sealed class AlmacenLocal : IAlmacenArchivos
             : Path.Combine(Directory.GetCurrentDirectory(), _opciones.Directorio);
         var destino = Path.Combine(raiz, carpeta.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(destino);
-        var nombre = $"{Guid.NewGuid():N}{Path.GetExtension(archivo.Nombre)}";
+        var extension = Path.GetExtension(archivo.Nombre).ToLowerInvariant();
+        if (extension.Length is < 2 or > 5)
+        {
+            extension = "";
+        }
+
+        var nombre = $"{Guid.NewGuid():N}{extension}";
         await File.WriteAllBytesAsync(Path.Combine(destino, nombre), archivo.Contenido, cancellationToken);
         var relativa = $"{carpeta}/{nombre}".Replace('\\', '/');
         var rutaHttp = $"{_opciones.UrlBase.TrimEnd('/')}/{relativa}";

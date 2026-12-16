@@ -1,6 +1,7 @@
 ﻿using FluentValidation;
 using MediatR;
 using MiwiChat.Application.Abstractions;
+using MiwiChat.Application.Common;
 using MiwiChat.Application.Common.Exceptions;
 using ValidationException = MiwiChat.Application.Common.Exceptions.ValidationException;
 using MiwiChat.Application.Contratos;
@@ -143,11 +144,7 @@ public sealed class SubirFotoHandler : IRequestHandler<SubirFotoCommand, Usuario
 
     public async Task<UsuarioDto> Handle(SubirFotoCommand request, CancellationToken cancellationToken)
     {
-        if (request.Archivo.Contenido.Length > 5 * 1024 * 1024)
-        {
-            throw new ValidationException("foto", "La foto supera 5 MB.");
-        }
-
+        ValidadorArchivos.Normalizar(request.Archivo, UsoMedio.Imagen, 5 * 1024 * 1024);
         var guardado = await _archivos.GuardarAsync($"fotos/{request.UsuarioId}", request.Archivo, cancellationToken);
         await _perfil.AgregarFotoAsync(request.UsuarioId, guardado, cancellationToken);
         await _perfil.RecalcularOnboardingAsync(request.UsuarioId, cancellationToken);
