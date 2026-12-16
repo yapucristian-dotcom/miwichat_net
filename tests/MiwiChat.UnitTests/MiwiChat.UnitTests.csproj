@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MiwiChat.Application\MiwiChat.Application.csproj" />
+    <ProjectReference Include="..\..\src\MiwiChat.Infrastructure\MiwiChat.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\MiwiChat.Domain\MiwiChat.Domain.csproj" />
   </ItemGroup>
 

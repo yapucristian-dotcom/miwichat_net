@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using MediatR;
 using MiwiChat.Application.Features.Juegos;
+using MiwiChat.Infrastructure.Postgres;
 
 namespace MiwiChat.API.Hosted;
 
@@ -36,6 +38,7 @@ public sealed class BackupPostgres : BackgroundService
 {
     private readonly IConfiguration _configuracion;
     private readonly ILogger<BackupPostgres> _logger;
+    private bool _sinPgDump;
 
     public BackupPostgres(IConfiguration configuracion, ILogger<BackupPostgres> logger)
     {
@@ -45,17 +48,25 @@ public sealed class BackupPostgres : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (string.Equals(_configuracion["Backup:Habilitado"], "false", StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogInformation("Los respaldos automáticos están desactivados.");
+            return;
+        }
+
         var directorio = _configuracion["Backup:Directorio"] ?? Path.Combine(AppContext.BaseDirectory, "backups");
         Directory.CreateDirectory(directorio);
 
-        while (!stoppingToken.IsCancellationRequested)
+        while (!stoppingToken.IsCancellationRequested && !_sinPgDump)
         {
             var espera = HastaLas(3, 15);
             await Task.Delay(espera, stoppingToken);
             try
             {
-                await DumpAsync(directorio, stoppingToken);
-                Conservar(directorio, 7);
+                if (await DumpAsync(directorio, stoppingToken))
+                {
+                    Conservar(directorio, 7);
+                }
             }
             catch (Exception excepcion) when (excepcion is not OperationCanceledException)
             {
@@ -64,30 +75,59 @@ public sealed class BackupPostgres : BackgroundService
         }
     }
 
-    private async Task DumpAsync(string directorio, CancellationToken cancellationToken)
+    private async Task<bool> DumpAsync(string directorio, CancellationToken cancellationToken)
     {
         var cadena = _configuracion.GetConnectionString("Postgres")
             ?? _configuracion["Database:ConnectionString"]
             ?? string.Empty;
+        var datos = CadenaPgDump.Leer(cadena);
         var destino = Path.Combine(directorio, $"miwichat-{DateTime.UtcNow:yyyyMMdd-HHmmss}.sql");
         var proceso = new System.Diagnostics.Process
         {
             StartInfo = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "pg_dump",
-                Arguments = $"--dbname=\"{cadena}\" --file=\"{destino}\" --no-owner",
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true
             }
         };
-        proceso.Start();
+        proceso.StartInfo.ArgumentList.Add("--host");
+        proceso.StartInfo.ArgumentList.Add(datos.Host);
+        proceso.StartInfo.ArgumentList.Add("--port");
+        proceso.StartInfo.ArgumentList.Add(datos.Puerto.ToString());
+        proceso.StartInfo.ArgumentList.Add("--dbname");
+        proceso.StartInfo.ArgumentList.Add(datos.BaseDatos);
+        proceso.StartInfo.ArgumentList.Add("--username");
+        proceso.StartInfo.ArgumentList.Add(datos.Usuario);
+        proceso.StartInfo.ArgumentList.Add("--file");
+        proceso.StartInfo.ArgumentList.Add(destino);
+        proceso.StartInfo.ArgumentList.Add("--no-owner");
+        if (!string.IsNullOrEmpty(datos.Contrasena))
+        {
+            proceso.StartInfo.Environment["PGPASSWORD"] = datos.Contrasena;
+        }
+
+        try
+        {
+            proceso.Start();
+        }
+        catch (Win32Exception)
+        {
+            _sinPgDump = true;
+            _logger.LogWarning("pg_dump no está instalado. Los respaldos automáticos quedan desactivados.");
+            return false;
+        }
+
         var error = await proceso.StandardError.ReadToEndAsync(cancellationToken);
         await proceso.WaitForExitAsync(cancellationToken);
         if (proceso.ExitCode != 0)
         {
             _logger.LogWarning("pg_dump terminó con código {Codigo}: {Error}", proceso.ExitCode, error);
+            return false;
         }
+
+        return true;
     }
 
     private static void Conservar(string directorio, int cantidad)
