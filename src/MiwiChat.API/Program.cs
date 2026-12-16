@@ -1,5 +1,7 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
 using MiwiChat.API.Extensions;
 using MiwiChat.API.Hosted;
@@ -35,6 +37,14 @@ try
 
     builder.WebHost.ConfigureKestrel(opciones => opciones.Limits.MaxRequestBodySize = 60 * 1024 * 1024);
     builder.Services.Configure<FormOptions>(opciones => opciones.MultipartBodyLengthLimit = 60 * 1024 * 1024);
+    builder.Services.Configure<ForwardedHeadersOptions>(opciones =>
+    {
+        opciones.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        opciones.KnownIPNetworks.Clear();
+        opciones.KnownProxies.Clear();
+        opciones.KnownProxies.Add(IPAddress.Loopback);
+        opciones.KnownProxies.Add(IPAddress.IPv6Loopback);
+    });
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure(builder.Configuration);
@@ -93,6 +103,7 @@ try
     var medios = Path.Combine(app.Environment.ContentRootPath, app.Configuration["Medios:Directorio"] ?? "medios");
     Directory.CreateDirectory(medios);
 
+    app.UseForwardedHeaders();
     app.UseMiddleware<CorrelationIdMiddleware>();
     app.UseSerilogRequestLogging(options =>
     {
@@ -128,7 +139,6 @@ try
         app.UseHttpsRedirection();
     }
     app.UseCors(CorsExtensions.PolicyName);
-    app.UseRateLimiter();
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = new PhysicalFileProvider(medios),
@@ -150,6 +160,7 @@ try
         }
     }
     app.UseAuthentication();
+    app.UseRateLimiter();
     app.UseMiddleware<CuentaActivaMiddleware>();
     app.UseAuthorization();
     app.MapControllers();

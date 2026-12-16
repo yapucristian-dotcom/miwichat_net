@@ -78,8 +78,20 @@ public static class RateLimitExtensions
         return services;
     }
 
-    private static string Clave(HttpContext http) =>
-        http.User.FindFirstValue(ClaimTypes.NameIdentifier)
-        ?? http.Connection.RemoteIpAddress?.ToString()
-        ?? "anon";
+    private static string Clave(HttpContext http)
+    {
+        var usuario = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!string.IsNullOrEmpty(usuario))
+        {
+            return "usuario:" + usuario;
+        }
+
+        var cloudflare = http.Request.Headers["CF-Connecting-IP"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(cloudflare))
+        {
+            return "ip:" + cloudflare.Trim();
+        }
+
+        return "ip:" + (http.Connection.RemoteIpAddress?.ToString() ?? "anon");
+    }
 }
