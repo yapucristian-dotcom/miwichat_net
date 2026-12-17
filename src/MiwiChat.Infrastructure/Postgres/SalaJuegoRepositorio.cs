@@ -16,6 +16,14 @@ public sealed class SalaRepositorio : ISalaRepositorio
     public async Task<ListaDto<SalaChatDto>> ListarAsync(long usuarioId, CancellationToken cancellationToken)
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
+        await cn.ExecuteAsync(
+            """
+            UPDATE salas s SET activa = FALSE, actualizado_at = NOW()
+            WHERE s.activa
+              AND NOT EXISTS (
+                SELECT 1 FROM miembros_sala m WHERE m.sala_id = s.id AND m.salido_at IS NULL
+              )
+            """);
         var filas = await cn.QueryAsync<SalaChatDto>(
             """
             SELECT s.id, s.nombre, s.slug, s.descripcion, s.es_publica, s.activa, s.limite_usuarios,
@@ -25,6 +33,7 @@ public sealed class SalaRepositorio : ISalaRepositorio
             FROM salas s
             LEFT JOIN conversaciones c ON c.sala_id = s.id
             WHERE s.activa AND s.es_publica
+              AND EXISTS (SELECT 1 FROM miembros_sala m WHERE m.sala_id = s.id AND m.salido_at IS NULL)
             ORDER BY s.id DESC LIMIT 50
             """,
             new { usuarioId });
@@ -103,6 +112,15 @@ public sealed class SalaRepositorio : ISalaRepositorio
             WHERE usuario_id = @usuarioId AND conversacion_id = (SELECT id FROM conversaciones WHERE sala_id = @salaId)
             """,
             new { salaId, usuarioId });
+        await cn.ExecuteAsync(
+            """
+            UPDATE salas SET activa = FALSE, actualizado_at = NOW()
+            WHERE id = @salaId
+              AND NOT EXISTS (
+                SELECT 1 FROM miembros_sala m WHERE m.sala_id = @salaId AND m.salido_at IS NULL
+              )
+            """,
+            new { salaId });
     }
 }
 
@@ -118,6 +136,15 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         var tabla = Tabla(juego);
         await using var cn = await _db.OpenAsync(cancellationToken);
         if (juego == "verdad") await VerdadEsquema.AsegurarAsync(cn);
+        // Una salida simultánea puede dejar la sala abierta y sin jugadores.
+        // Al listar se cierra: una sala sin nadie no sigue activa.
+        await cn.ExecuteAsync(
+            $"""
+            UPDATE {tabla} s
+            SET estado = 'terminada', terminado_at = COALESCE(s.terminado_at, NOW()), actualizado_at = NOW()
+            WHERE s.estado <> 'terminada'
+              AND NOT EXISTS (SELECT 1 FROM {Participantes(juego)} p WHERE p.sala_id = s.id)
+            """);
         var ids = await cn.QueryAsync<long>($"SELECT id FROM {tabla} WHERE estado <> 'terminada' ORDER BY id DESC LIMIT 40");
         var salas = new List<SalaJuegoDto>();
         foreach (var id in ids) salas.Add(await ObtenerAsync(juego, usuarioId, id, cancellationToken));
@@ -278,6 +305,11 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
         await using var tx = await cn.BeginTransactionAsync(cancellationToken);
+        // El candado ordena las salidas. Si dos personas se van a la vez,
+        // la segunda espera y ve la sala ya vacía para poder cerrarla.
+        await cn.ExecuteAsync(
+            $"SELECT id FROM {Tabla(juego)} WHERE id = @salaId FOR UPDATE",
+            new { salaId }, tx);
         var eraAnfitrion = await cn.ExecuteScalarAsync<bool>(
             $"SELECT EXISTS(SELECT 1 FROM {Tabla(juego)} WHERE id = @salaId AND anfitrion_id = @usuarioId)",
             new { salaId, usuarioId }, tx);
