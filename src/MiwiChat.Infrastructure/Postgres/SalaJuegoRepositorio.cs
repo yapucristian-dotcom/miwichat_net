@@ -160,7 +160,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         else
         {
             id = await cn.ExecuteScalarAsync<long>(
-                "INSERT INTO salas_crazycat (anfitrion_id, nombre, semilla) VALUES (@usuarioId, @nombre, @semilla) RETURNING id",
+                "INSERT INTO salas_crazycat (anfitrion_id, nombre, semilla, mapa) VALUES (@usuarioId, @nombre, @semilla, 'crazy') RETURNING id",
                 new { usuarioId, nombre, semilla = Random.Shared.Next(1, int.MaxValue) });
             await cn.ExecuteAsync("INSERT INTO participantes_crazycat (sala_id, usuario_id, equipo, slot) VALUES (@id, @usuarioId, 0, 0)", new { id, usuarioId });
         }
@@ -395,7 +395,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
 
     public async Task<SalaJuegoDto> ConfigurarEscenarioAsync(long usuarioId, long salaId, string? mapa, int? segundos, bool? ssSiempre, string? modo, CancellationToken cancellationToken)
     {
-        if (mapa != null && mapa is not ("bahia_bigote" or "tejados_lima"))
+        if (mapa != null && mapa is not ("crazy" or "bahia_bigote" or "tejados_lima"))
         {
             throw new ValidationException("mapa", "Ese mapa no existe.");
         }
