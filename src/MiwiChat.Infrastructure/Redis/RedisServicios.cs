@@ -87,14 +87,42 @@ public sealed class EstadoPartidaRedis : IEstadoPartida
     {
         var db = _redis.GetDatabase();
         var ultimo = (long)await db.StringGetAsync(Clave(juego, salaId, "accion-seq"));
+        var desdeValor = await db.StringGetAsync(Clave(juego, salaId, "accion-desde"));
+        var desde = desdeValor.IsNullOrEmpty ? 1L : (long)desdeValor;
+        var inicio = Math.Max(desde, despuesId + 1);
         var lista = new List<string>();
-        for (var n = despuesId + 1; n <= ultimo && lista.Count < 100; n++)
+        if (ultimo < inicio)
         {
+            return lista;
+        }
+
+        // Las acciones caducan y dejan huecos. Si el hueco es largo, saltamos
+        // a la cola: recorrer cada id vacío en cada consulta es lo que
+        // frenaba la partida siguiente.
+        var n = inicio;
+        var lecturas = 0;
+        while (n <= ultimo && lista.Count < 100 && lecturas < 40)
+        {
+            lecturas++;
             var valor = await db.StringGetAsync(Clave(juego, salaId, $"accion:{n}"));
-            if (!valor.IsNullOrEmpty) lista.Add(valor.ToString());
+            if (valor.IsNullOrEmpty)
+            {
+                n = ultimo - n > 80 ? ultimo - 80 : n + 1;
+                continue;
+            }
+
+            lista.Add(valor.ToString());
+            n++;
         }
 
         return lista;
+    }
+
+    public async Task ReiniciarAccionesAsync(string juego, long salaId, CancellationToken cancellationToken)
+    {
+        var db = _redis.GetDatabase();
+        var ultimo = (long)await db.StringGetAsync(Clave(juego, salaId, "accion-seq"));
+        await db.StringSetAsync(Clave(juego, salaId, "accion-desde"), (ultimo + 1).ToString());
     }
 
     public async Task<long> AgregarTrazoAsync(string juego, long salaId, string json, CancellationToken cancellationToken)

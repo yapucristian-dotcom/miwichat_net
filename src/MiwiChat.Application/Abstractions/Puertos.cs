@@ -172,6 +172,7 @@ public interface IEstadoPartida
     Task<bool> TieneLatidoAsync(string juego, long salaId, CancellationToken cancellationToken);
     Task<long> AgregarAccionAsync(string juego, long salaId, string json, CancellationToken cancellationToken);
     Task<IReadOnlyList<string>> AccionesDesdeAsync(string juego, long salaId, long despuesId, CancellationToken cancellationToken);
+    Task ReiniciarAccionesAsync(string juego, long salaId, CancellationToken cancellationToken);
     Task<long> AgregarTrazoAsync(string juego, long salaId, string json, CancellationToken cancellationToken);
     Task<TrazosPartida> TrazosDesdeAsync(string juego, long salaId, long despuesId, CancellationToken cancellationToken);
     Task ReiniciarTrazosAsync(string juego, long salaId, CancellationToken cancellationToken);

@@ -234,6 +234,10 @@ public sealed class IniciarPartidaHandler : IRequestHandler<IniciarPartidaComman
         }
 
         var sala = await _juegos.IniciarAsync(request.Juego, request.UsuarioId, request.SalaId, cancellationToken);
+        if (request.Juego == "crazycat")
+        {
+            await _estado.ReiniciarAccionesAsync(request.Juego, sala.Id, cancellationToken);
+        }
         var participantes = await _juegos.ParticipantesAsync(request.Juego, request.SalaId, cancellationToken);
         if (participantes.Count < 1)
         {
@@ -934,6 +938,19 @@ public sealed class PublicarEstadoCrazycatHandler : IRequestHandler<PublicarEsta
         if (!sala.SoyAnfitrion) throw new ValidationException("sala", "Solo el anfitrión publica el estado.");
         var raiz = JsonNode.Parse(string.IsNullOrWhiteSpace(request.Json) ? "{}" : request.Json) as JsonObject;
         var estadoNodo = raiz?["estado"];
+        if (estadoNodo is JsonObject publicado
+            && publicado["seed"] is JsonValue semillaValor
+            && semillaValor.TryGetValue<int>(out var semillaPublicada)
+            && sala.Semilla is int semillaSala
+            && semillaPublicada != semillaSala)
+        {
+            return new EstadoCrazycatDto
+            {
+                Data = await AccionesCrazycatHandler.PlanasAsync(_estado, request.SalaId, request.DespuesId, cancellationToken),
+                SinSocket = await _estado.HaySinSocketAsync("crazycat", request.SalaId, cancellationToken)
+            };
+        }
+
         var faseNueva = FaseCrazycat(estadoNodo);
         var previa = await _estado.LeerAsync("crazycat", request.SalaId, cancellationToken);
         var fasePrevia = string.IsNullOrWhiteSpace(previa) ? null : FaseCrazycat(JsonNode.Parse(previa));
@@ -1034,6 +1051,14 @@ public sealed class TerminarPartidaHandler : IRequestHandler<TerminarPartidaComm
         {
             var estado = await _verdad.EstadoAsync(0, salaId, cancellationToken);
             return estado.Fase == "fin";
+        }
+
+        if (juego == "crazycat")
+        {
+            var guardado = await _estado.LeerAsync(juego, salaId, cancellationToken);
+            return guardado is not null
+                && JsonNode.Parse(guardado) is JsonObject crazy
+                && crazy["phase"]?.GetValue<string>() == "gameOver";
         }
 
         if (juego is not ("relampago" or "dibujo")) return false;
