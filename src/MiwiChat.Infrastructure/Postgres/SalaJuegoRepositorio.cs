@@ -212,7 +212,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         var participantes = (await cn.QueryAsync<ParticipanteJuegoDto>(
             juego == "crazycat"
                 ? """
-                  SELECT p.usuario_id, u.nombre_usuario, perfil.foto_perfil_url, (p.usuario_id = s.anfitrion_id) AS es_anfitrion, p.equipo, p.slot, p.mobile, p.listo,
+                  SELECT p.usuario_id, u.nombre_usuario, perfil.foto_perfil_url, (p.usuario_id = s.anfitrion_id) AS es_anfitrion, p.equipo, p.slot, p.mobile, p.coraza, p.listo,
                          COALESCE(r.dano, 0) AS dano, COALESCE(r.disparos, 0) AS disparos, COALESCE(r.aciertos, 0) AS aciertos, COALESCE(r.oro, 0) AS oro, COALESCE(r.xp, 0) AS xp
                   FROM participantes_crazycat p
                   JOIN salas_crazycat s ON s.id = p.sala_id
@@ -389,9 +389,9 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         return await ObtenerAsync(juego, usuarioId, salaId, cancellationToken);
     }
 
-    public async Task<SalaJuegoDto> ElegirMobileAsync(long usuarioId, long salaId, string mobile, CancellationToken cancellationToken)
+    public async Task<SalaJuegoDto> ElegirMobileAsync(long usuarioId, long salaId, string mobile, bool? coraza, CancellationToken cancellationToken)
     {
-        var permitidos = new HashSet<string> { "ovillotanque", "pezcohete", "cajapulta", "michilaser" };
+        var permitidos = new HashSet<string> { "ovillotanque", "pezcohete", "cajapulta", "michilaser", "gatelite" };
         if (!permitidos.Contains(mobile))
         {
             throw new ValidationException("mobile", "Ese mobile no existe.");
@@ -405,8 +405,8 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
 
         await using var cn = await _db.OpenAsync(cancellationToken);
         await cn.ExecuteAsync(
-            "UPDATE participantes_crazycat SET mobile = @mobile, listo = false WHERE sala_id = @salaId AND usuario_id = @usuarioId",
-            new { mobile, salaId, usuarioId });
+            "UPDATE participantes_crazycat SET mobile = @mobile, coraza = COALESCE(@coraza, coraza), listo = false WHERE sala_id = @salaId AND usuario_id = @usuarioId",
+            new { mobile, coraza, salaId, usuarioId });
         return await ObtenerAsync("crazycat", usuarioId, salaId, cancellationToken);
     }
 

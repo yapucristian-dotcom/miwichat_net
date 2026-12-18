@@ -151,7 +151,7 @@ public sealed class EquipoCrazycatHandler : IRequestHandler<EquipoCrazycatComman
     }
 }
 
-public sealed record ElegirMobileCrazycatCommand(long UsuarioId, long SalaId, string Mobile) : IRequest<SalaJuegoDto>;
+public sealed record ElegirMobileCrazycatCommand(long UsuarioId, long SalaId, string Mobile, bool? Coraza) : IRequest<SalaJuegoDto>;
 public sealed class ElegirMobileCrazycatHandler : IRequestHandler<ElegirMobileCrazycatCommand, SalaJuegoDto>
 {
     private readonly IJuegoRepositorio _juegos;
@@ -164,7 +164,7 @@ public sealed class ElegirMobileCrazycatHandler : IRequestHandler<ElegirMobileCr
 
     public async Task<SalaJuegoDto> Handle(ElegirMobileCrazycatCommand request, CancellationToken cancellationToken)
     {
-        var sala = await _juegos.ElegirMobileAsync(request.UsuarioId, request.SalaId, request.Mobile, cancellationToken);
+        var sala = await _juegos.ElegirMobileAsync(request.UsuarioId, request.SalaId, request.Mobile, request.Coraza, cancellationToken);
         await UnirseSalaJuegoHandler.PublicarSalaAsync(_tiempo, "crazycat", sala, cancellationToken);
         return sala;
     }

@@ -3320,6 +3320,7 @@ CREATE TABLE IF NOT EXISTS public.turnos_verdad (
 CREATE INDEX IF NOT EXISTS idx_turnos_verdad_sala ON public.turnos_verdad (sala_id, id);
 
 ALTER TABLE public.participantes_crazycat ADD COLUMN IF NOT EXISTS mobile text;
+ALTER TABLE public.participantes_crazycat ADD COLUMN IF NOT EXISTS coraza boolean NOT NULL DEFAULT false;
 ALTER TABLE public.participantes_crazycat ADD COLUMN IF NOT EXISTS listo boolean NOT NULL DEFAULT false;
 ALTER TABLE public.salas_crazycat ADD COLUMN IF NOT EXISTS mapa text NOT NULL DEFAULT 'crazy';
 ALTER TABLE public.salas_crazycat ALTER COLUMN mapa SET DEFAULT 'crazy';

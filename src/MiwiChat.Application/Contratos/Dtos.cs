@@ -245,6 +245,7 @@ public sealed class ParticipanteJuegoDto
     public int? Equipo { get; set; }
     public int? Slot { get; set; }
     public string? Mobile { get; set; }
+    public bool Coraza { get; set; }
     public bool Listo { get; set; }
     public int Partidas { get; set; }
     public string Insignia { get; set; } = "novato";

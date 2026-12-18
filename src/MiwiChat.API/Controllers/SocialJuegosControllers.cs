@@ -257,7 +257,7 @@ public sealed class JuegosApiController : ControllerBase
 
     [HttpPost("crazycat/salas/{id:long}/mobile")]
     public async Task<IActionResult> Mobile(long id, [FromBody] MobileBody body, CancellationToken cancellationToken) =>
-        Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new ElegirMobileCrazycatCommand(UsuarioHttp.Id(HttpContext), id, body.Mobile), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
+        Ok(ApiResponse.Ok(new { sala = await _mediator.Send(new ElegirMobileCrazycatCommand(UsuarioHttp.Id(HttpContext), id, body.Mobile, body.Coraza), cancellationToken) }, correlationId: HttpContext.GetCorrelationId()));
 
     [HttpPost("crazycat/salas/{id:long}/escenario")]
     public async Task<IActionResult> Escenario(long id, [FromBody] EscenarioBody body, CancellationToken cancellationToken) =>
@@ -394,7 +394,7 @@ public sealed record SalaJuegoBody(string Nombre, string? Modo, long? IdiomaId, 
 public sealed record InvitarSalaBody(long UsuarioId);
 public sealed record SalaConfigBody(string? Modo, long? IdiomaId, long? PaisId, int? Rondas);
 public sealed record EquipoBody(int Equipo);
-public sealed record MobileBody(string Mobile);
+public sealed record MobileBody(string Mobile, bool? Coraza);
 public sealed record ListoBody(bool Listo);
 public sealed record EscenarioBody(string? Mapa, int? SegundosTurno, bool? SsSiempre, string? Modo);
 public sealed record RespuestaBody(int Opcion, int Ronda);
