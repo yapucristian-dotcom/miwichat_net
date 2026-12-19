@@ -40,6 +40,7 @@ public sealed class CrearSalaJuegoHandler : IRequestHandler<CrearSalaJuegoComman
         "relampago" => "relampago.sala",
         "dibujo" => "dibujo.sala",
         "verdad" => "verdad.sala",
+        "rabbit" => "rabbit.sala",
         _ => "crazycat.sala"
     };
 }
@@ -234,7 +235,7 @@ public sealed class IniciarPartidaHandler : IRequestHandler<IniciarPartidaComman
         }
 
         var sala = await _juegos.IniciarAsync(request.Juego, request.UsuarioId, request.SalaId, cancellationToken);
-        if (request.Juego == "crazycat")
+        if (request.Juego is "crazycat" or "rabbit")
         {
             await _estado.ReiniciarAccionesAsync(request.Juego, sala.Id, cancellationToken);
         }
@@ -249,11 +250,12 @@ public sealed class IniciarPartidaHandler : IRequestHandler<IniciarPartidaComman
         {
             "relampago" => await EstadoRelampagoAsync(sala, participantes, ahora, cancellationToken),
             "dibujo" => await EstadoDibujoAsync(sala, participantes, ahora, cancellationToken),
+            "rabbit" => EstadoRabbit(sala, ahora),
             _ => EstadoCrazycat(sala, participantes, ahora)
         };
         await _estado.GuardarAsync(request.Juego, sala.Id, vivo.ToJsonString(), true, cancellationToken);
         await UnirseSalaJuegoHandler.PublicarSalaAsync(_tiempo, request.Juego, sala, cancellationToken);
-        if (request.Juego != "crazycat")
+        if (request.Juego is not ("crazycat" or "rabbit"))
         {
             await _tiempo.PublicarAsync($"{request.Juego}:{sala.Id}", $"{request.Juego}.estado", new { partida = VistaPublica(request.Juego, vivo, null) }, cancellationToken);
         }
@@ -327,6 +329,28 @@ public sealed class IniciarPartidaHandler : IRequestHandler<IniciarPartidaComman
         return DibujoMotor.Avanzar(estado, ahora);
     }
 
+    private static JsonObject EstadoRabbit(SalaJuegoDto sala, DateTimeOffset ahora)
+    {
+        var jugadores = new JsonArray();
+        foreach (var participante in sala.Participantes)
+        {
+            jugadores.Add(new JsonObject
+            {
+                ["usuario_id"] = participante.UsuarioId,
+                ["slot"] = participante.Slot ?? 0
+            });
+        }
+
+        return new JsonObject
+        {
+            ["fase"] = "en_juego",
+            ["semilla"] = sala.Semilla ?? Random.Shared.Next(),
+            ["modo"] = sala.Modo ?? "cooperativo",
+            ["jugadores"] = jugadores,
+            ["latido"] = ahora.ToString("O")
+        };
+    }
+
     private static JsonObject EstadoCrazycat(SalaJuegoDto sala, IReadOnlyList<(long UsuarioId, string Nombre)> participantes, DateTimeOffset ahora)
     {
         var jugadores = new JsonArray();
@@ -351,6 +375,11 @@ public sealed class IniciarPartidaHandler : IRequestHandler<IniciarPartidaComman
 
     public static object VistaPublica(string juego, JsonObject estado, long? usuarioId)
     {
+        if (juego == "rabbit")
+        {
+            return estado;
+        }
+
         if (juego == "dibujo")
         {
             var dibujante = Entero(estado, "dibujante_id") ?? 0;
@@ -701,6 +730,11 @@ public sealed class ChatPartidaHandler : IRequestHandler<ChatPartidaCommand, obj
 
     public async Task<object> Handle(ChatPartidaCommand request, CancellationToken cancellationToken)
     {
+        if (request.Juego == "rabbit")
+        {
+            throw new ValidationException("juego", "Rabbit Panic no tiene chat de partida.");
+        }
+
         if (request.Juego == "crazycat" && request.Audio is not null)
         {
             return await AudioCrazycatAsync(request, cancellationToken);
@@ -1059,6 +1093,15 @@ public sealed class TerminarPartidaHandler : IRequestHandler<TerminarPartidaComm
             return guardado is not null
                 && JsonNode.Parse(guardado) is JsonObject crazy
                 && crazy["phase"]?.GetValue<string>() == "gameOver";
+        }
+
+        if (juego == "rabbit")
+        {
+            var guardado = await _estado.LeerAsync(juego, salaId, cancellationToken);
+            var fase = guardado is not null && JsonNode.Parse(guardado) is JsonObject rabbit
+                ? rabbit["fase"]?.GetValue<string>()
+                : null;
+            return fase is "victoria" or "derrota";
         }
 
         if (juego is not ("relampago" or "dibujo")) return false;

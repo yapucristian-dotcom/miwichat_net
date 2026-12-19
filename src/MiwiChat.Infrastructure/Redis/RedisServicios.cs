@@ -56,11 +56,11 @@ public sealed class EstadoPartidaRedis : IEstadoPartida
     public async Task GuardarAsync(string juego, long salaId, string json, bool latido, CancellationToken cancellationToken)
     {
         var db = _redis.GetDatabase();
-        var vida = juego == "crazycat" ? TimeSpan.FromSeconds(120) : TimeSpan.FromMinutes(30);
+        var vida = juego is "crazycat" or "rabbit" ? TimeSpan.FromSeconds(120) : TimeSpan.FromMinutes(30);
         await db.StringSetAsync(Clave(juego, salaId, "estado"), json, vida);
         if (latido)
         {
-            var ttl = juego == "crazycat" ? TimeSpan.FromSeconds(60) : TimeSpan.FromSeconds(90);
+            var ttl = juego is "crazycat" or "rabbit" ? TimeSpan.FromSeconds(60) : TimeSpan.FromSeconds(90);
             await db.StringSetAsync(Clave(juego, salaId, "latido"), "1", ttl);
         }
     }

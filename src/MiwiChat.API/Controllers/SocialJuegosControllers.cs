@@ -345,6 +345,24 @@ public sealed class JuegosApiController : ControllerBase
     public async Task<IActionResult> PublicarEstado(long id, [FromQuery(Name = "despues_id")] long despuesId, [FromBody] JsonElement cuerpo, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await _mediator.Send(new PublicarEstadoCrazycatCommand(UsuarioHttp.Id(HttpContext), id, despuesId, cuerpo.GetRawText()), cancellationToken), correlationId: HttpContext.GetCorrelationId()));
 
+    [HttpPost("rabbit/salas/{id:long}/accion")]
+    [EnableRateLimiting("rabbit-accion")]
+    public async Task<IActionResult> AccionRabbit(long id, [FromBody] JsonElement cuerpo, CancellationToken cancellationToken)
+    {
+        await _mediator.Send(new AccionRabbitCommand(UsuarioHttp.Id(HttpContext), id, cuerpo.GetRawText()), cancellationToken);
+        return Ok(ApiResponse.Ok(correlationId: HttpContext.GetCorrelationId()));
+    }
+
+    [HttpGet("rabbit/salas/{id:long}/sincronizar")]
+    [EnableRateLimiting("rabbit-sync")]
+    public async Task<IActionResult> SincronizarRabbit(long id, [FromQuery(Name = "despues_id")] long despuesId, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await _mediator.Send(new SincronizarRabbitQuery(UsuarioHttp.Id(HttpContext), id, despuesId), cancellationToken), correlationId: HttpContext.GetCorrelationId()));
+
+    [HttpPost("rabbit/salas/{id:long}/estado")]
+    [EnableRateLimiting("rabbit-estado")]
+    public async Task<IActionResult> PublicarEstadoRabbit(long id, [FromQuery(Name = "despues_id")] long despuesId, [FromBody] JsonElement cuerpo, CancellationToken cancellationToken) =>
+        Ok(ApiResponse.Ok(await _mediator.Send(new PublicarEstadoRabbitCommand(UsuarioHttp.Id(HttpContext), id, despuesId, cuerpo.GetRawText()), cancellationToken), correlationId: HttpContext.GetCorrelationId()));
+
     [HttpPost("verdad/salas/{id:long}/categorias")]
     public async Task<IActionResult> CategoriasVerdad(long id, [FromBody] VerdadConfigBody body, CancellationToken cancellationToken) =>
         Ok(ApiResponse.Ok(await _mediator.Send(new ConfigurarVerdadCommand(UsuarioHttp.Id(HttpContext), id, body.Categorias ?? [], body.Rondas ?? 1), cancellationToken), correlationId: HttpContext.GetCorrelationId()));

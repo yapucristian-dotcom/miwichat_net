@@ -46,6 +46,9 @@ public static class RateLimitExtensions
             Fija("crazycat-accion", 600, 60);
             Fija("crazycat-estado", 900, 60);
             Fija("crazycat-sync", 900, 60);
+            Fija("rabbit-accion", 600, 60);
+            Fija("rabbit-estado", 900, 60);
+            Fija("rabbit-sync", 900, 60);
             Fija("crazycat-audio", 20, 60);
             Fija("relampago-audio", 20, 60);
             Fija("dibujo-audio", 20, 60);

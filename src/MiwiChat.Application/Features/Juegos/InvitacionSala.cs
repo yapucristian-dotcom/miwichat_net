@@ -12,7 +12,7 @@ public sealed class InvitarSalaHandler : IRequestHandler<InvitarSalaCommand, Not
 {
     private static readonly HashSet<string> Juegos = new(StringComparer.OrdinalIgnoreCase)
     {
-        "crazycat", "relampago", "dibujo", "verdad"
+        "crazycat", "relampago", "dibujo", "verdad", "rabbit"
     };
 
     private readonly IJuegoRepositorio _juegos;

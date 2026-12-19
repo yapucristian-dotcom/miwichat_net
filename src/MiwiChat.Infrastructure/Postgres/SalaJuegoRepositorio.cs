@@ -136,6 +136,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         var tabla = Tabla(juego);
         await using var cn = await _db.OpenAsync(cancellationToken);
         if (juego == "verdad") await VerdadEsquema.AsegurarAsync(cn);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         // Una salida simultánea puede dejar la sala abierta y sin jugadores.
         // Al listar se cierra: una sala sin nadie no sigue activa.
         await cn.ExecuteAsync(
@@ -155,6 +156,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
         if (juego == "verdad") await VerdadEsquema.AsegurarAsync(cn);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         await AsegurarLibreAsync(cn, juego, usuarioId);
         long id;
         if (juego == "relampago")
@@ -184,6 +186,14 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
                 """,
                 new { id });
         }
+        else if (juego == "rabbit")
+        {
+            var modoRabbit = modo is "competitivo" ? "competitivo" : "cooperativo";
+            id = await cn.ExecuteScalarAsync<long>(
+                "INSERT INTO salas_rabbit (anfitrion_id, nombre, modo, semilla) VALUES (@usuarioId, @nombre, @modo, @semilla) RETURNING id",
+                new { usuarioId, nombre, modo = modoRabbit, semilla = Random.Shared.Next(1, int.MaxValue) });
+            await cn.ExecuteAsync("INSERT INTO participantes_rabbit (sala_id, usuario_id, slot) VALUES (@id, @usuarioId, 0)", new { id, usuarioId });
+        }
         else
         {
             id = await cn.ExecuteScalarAsync<long>(
@@ -199,6 +209,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
         if (juego == "verdad") await VerdadEsquema.AsegurarAsync(cn);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         var tabla = Tabla(juego);
         var sala = await cn.QuerySingleOrDefaultAsync<SalaJuegoDto>(
             juego switch
@@ -206,6 +217,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
                 "relampago" => "SELECT id, nombre, estado, modo, anfitrion_id, NULL::int AS rondas, NULL::int AS semilla FROM salas_relampago WHERE id = @salaId",
                 "dibujo" => "SELECT id, nombre, estado, NULL AS modo, anfitrion_id, rondas, NULL::int AS semilla FROM salas_dibujo WHERE id = @salaId",
                 "verdad" => "SELECT id, nombre, estado, NULL AS modo, anfitrion_id, rondas, NULL::int AS semilla FROM salas_verdad WHERE id = @salaId",
+                "rabbit" => "SELECT id, nombre, estado, modo, anfitrion_id, NULL::int AS rondas, semilla FROM salas_rabbit WHERE id = @salaId",
                 _ => "SELECT id, nombre, estado, modo, anfitrion_id, NULL::int AS rondas, semilla, mapa, segundos_turno, version_reglas, ss_siempre FROM salas_crazycat WHERE id = @salaId"
             },
             new { salaId }) ?? throw new NotFoundException("La sala no existe.");
@@ -219,6 +231,15 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
                   JOIN usuarios u ON u.id = p.usuario_id
                   LEFT JOIN perfiles_usuario perfil ON perfil.usuario_id = u.id
                   LEFT JOIN resultados_crazycat r ON r.sala_id = p.sala_id AND r.usuario_id = p.usuario_id AND r.partida = s.partida
+                  WHERE p.sala_id = @salaId ORDER BY p.slot
+                  """
+                : juego == "rabbit"
+                ? """
+                  SELECT p.usuario_id, u.nombre_usuario, perfil.foto_perfil_url, (p.usuario_id = s.anfitrion_id) AS es_anfitrion, p.slot
+                  FROM participantes_rabbit p
+                  JOIN salas_rabbit s ON s.id = p.sala_id
+                  JOIN usuarios u ON u.id = p.usuario_id
+                  LEFT JOIN perfiles_usuario perfil ON perfil.usuario_id = u.id
                   WHERE p.sala_id = @salaId ORDER BY p.slot
                   """
                 : $"""
@@ -256,7 +277,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         }
 
         sala.Jugadores = participantes.Length;
-        sala.Cupos = juego == "crazycat" ? CuposPorEquipo(sala.Modo) * 2 : 8;
+        sala.Cupos = juego == "crazycat" ? CuposPorEquipo(sala.Modo) * 2 : juego == "rabbit" ? 4 : 8;
         sala.SoyAnfitrion = sala.AnfitrionId == usuarioId;
         sala.EstoyDentro = participantes.Any(p => p.UsuarioId == usuarioId);
         return sala;
@@ -267,8 +288,9 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         var sala = await ObtenerAsync(juego, usuarioId, salaId, cancellationToken);
         if (sala.EstoyDentro) return sala;
         if (sala.Estado != "esperando") throw new AppException("La partida ya empezó.", ErrorCodes.Conflict);
-        if (sala.Jugadores >= 8) throw new AppException("La sala está llena.", ErrorCodes.Conflict);
+        if (sala.Jugadores >= sala.Cupos) throw new AppException("La sala está llena.", ErrorCodes.Conflict);
         await using var cn = await _db.OpenAsync(cancellationToken);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         if (juego == "crazycat" && !sala.EstoyDentro)
         {
             var cupos = CuposPorEquipo(sala.Modo);
@@ -291,6 +313,27 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
                 """,
                 new { salaId, usuarioId, equipo, slot });
         }
+        else if (juego == "rabbit")
+        {
+            var ocupados = sala.Participantes.Select(p => p.Slot ?? -1).ToHashSet();
+            var slot = -1;
+            for (var i = 0; i < 4; i++)
+            {
+                if (!ocupados.Contains(i))
+                {
+                    slot = i;
+                    break;
+                }
+            }
+            if (slot < 0) throw new AppException("La sala está llena.", ErrorCodes.Conflict);
+            await cn.ExecuteAsync(
+                """
+                INSERT INTO participantes_rabbit (sala_id, usuario_id, slot)
+                VALUES (@salaId, @usuarioId, @slot)
+                ON CONFLICT (sala_id, usuario_id) DO NOTHING
+                """,
+                new { salaId, usuarioId, slot });
+        }
         else
         {
             await cn.ExecuteAsync(
@@ -304,6 +347,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     public async Task<SalaJuegoDto> SalirAsync(string juego, long usuarioId, long salaId, CancellationToken cancellationToken)
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         await using var tx = await cn.BeginTransactionAsync(cancellationToken);
         // El candado ordena las salidas. Si dos personas se van a la vez,
         // la segunda espera y ve la sala ya vacía para poder cerrarla.
@@ -361,6 +405,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     public async Task<SalaJuegoDto> ConfigurarAsync(string juego, long usuarioId, long salaId, string? modo, long? idiomaId, long? paisId, int? rondas, CancellationToken cancellationToken)
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         await AsegurarAnfitrionAsync(cn, juego, usuarioId, salaId);
         if (juego == "relampago")
         {
@@ -370,6 +415,25 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         {
             if (rondas is < 3 or > 12) throw new ValidationException("rondas", "Elige entre 3 y 12 rondas.");
             await cn.ExecuteAsync("UPDATE salas_dibujo SET rondas = @rondas, actualizado_at = NOW() WHERE id = @salaId", new { rondas, salaId });
+        }
+        else if (juego == "rabbit")
+        {
+            await RabbitEsquema.AsegurarAsync(cn);
+            if (modo is not null && modo is not ("cooperativo" or "competitivo"))
+            {
+                throw new ValidationException("modo", "Elige cooperativo o competitivo.");
+            }
+
+            var sala = await ObtenerAsync(juego, usuarioId, salaId, cancellationToken);
+            if (sala.Estado != "esperando")
+            {
+                throw new AppException("El modo se cambia antes de empezar.", ErrorCodes.Conflict);
+            }
+
+            if (modo is not null)
+            {
+                await cn.ExecuteAsync("UPDATE salas_rabbit SET modo = @modo, actualizado_at = NOW() WHERE id = @salaId", new { modo, salaId });
+            }
         }
 
         return await ObtenerAsync(juego, usuarioId, salaId, cancellationToken);
@@ -544,11 +608,19 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     public async Task<SalaJuegoDto> IniciarAsync(string juego, long usuarioId, long salaId, CancellationToken cancellationToken)
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         await AsegurarAnfitrionAsync(cn, juego, usuarioId, salaId);
         if (juego == "crazycat")
         {
             await cn.ExecuteAsync(
                 "UPDATE salas_crazycat SET estado = 'en_juego', semilla = @semilla, partida = partida + 1, iniciado_at = NOW(), actualizado_at = NOW() WHERE id = @salaId",
+                new { salaId, semilla = Random.Shared.Next(1, int.MaxValue) });
+        }
+        else if (juego == "rabbit")
+        {
+            await RabbitEsquema.AsegurarAsync(cn);
+            await cn.ExecuteAsync(
+                "UPDATE salas_rabbit SET estado = 'en_juego', semilla = @semilla, iniciado_at = NOW(), actualizado_at = NOW() WHERE id = @salaId",
                 new { salaId, semilla = Random.Shared.Next(1, int.MaxValue) });
         }
         else
@@ -561,6 +633,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
     public async Task<SalaJuegoDto> TerminarAsync(string juego, long usuarioId, long salaId, CancellationToken cancellationToken)
     {
         await using var cn = await _db.OpenAsync(cancellationToken);
+        if (juego == "rabbit") await RabbitEsquema.AsegurarAsync(cn);
         var dentro = await cn.ExecuteScalarAsync<bool>(
             $"SELECT EXISTS(SELECT 1 FROM {Participantes(juego)} WHERE sala_id = @salaId AND usuario_id = @usuarioId)",
             new { salaId, usuarioId });
@@ -728,6 +801,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         "dibujo" => "salas_dibujo",
         "crazycat" => "salas_crazycat",
         "verdad" => "salas_verdad",
+        "rabbit" => "salas_rabbit",
         _ => throw new ValidationException("juego", "Juego desconocido.")
     };
 
@@ -758,6 +832,7 @@ public sealed class JuegoRepositorio : IJuegoRepositorio
         "dibujo" => "participantes_dibujo",
         "crazycat" => "participantes_crazycat",
         "verdad" => "participantes_verdad",
+        "rabbit" => "participantes_rabbit",
         _ => throw new ValidationException("juego", "Juego desconocido.")
     };
 }
